@@ -1,3 +1,6 @@
-.env
-.venv*
+*.env
+.venv/
+.wifivenv/
+*.pyc
+*.log
 *.csi
