@@ -1,56 +1,106 @@
 import numpy as np
-from scipy import constants
+from scipy import constants, signal
+from scipy.signal import butter, sosfiltfilt
 import matplotlib.pyplot as plt
 
-sampling_freq = 1000 # the sampling frequency in Hz
-time_period = 2 # Sampling Time period
-freq = 50 # the frequency of the underlying wave
-stable_jitter = 3.0 #db
-w_size = 8
+# 1. SIMULATION PARAMETERS
+sampling_freq = 100   # Samples per second (Hz). Since real ESP32 CSI is usually 50–100 Hz, we use 100 Hz
+time_period = 3    # Total duration of capture in seconds
+human_freq = 2.0       # Simulated hand-wave speed (2 cycles per second)
+elec_freq = 60.0        # electrical interference (60 Hz) from the power lines
 
-time = np.linspace(0,time_period, (sampling_freq * time_period), endpoint=False) # endpoint = False prevents spectral leakage when FFT is applied
+# Physical signal components 
+static_clutter = 30.0  # 0 Hz DC offset caused by constant reflections off walls/furniture (clutter)
+noise_std = 1.5        # Standard deviation of zero-mean thermal noise
 
-# This allows you to add noise to the waveform
-avg_snr_db = 30 #to know what hte wave distributinoi is centered on
- 
-# calculate the standard deviation from the power
-std_dev = stable_jitter
+# Filter hyperparameters
+win_size = 9 # Looks at 4 samples before + current sample = 5-sample trailing window
+hampel_threshold = 3.0 # Standard 3-sigma threshold for outlier detection
+low_cutoff = 0.3       # High-pass cutoff (Hz): blocks 0 Hz static wall reflections
+high_cutoff = 10.0     # Low-pass cutoff (Hz): blocks 60 Hz electrical hum & fast noise
 
-# add noise to the original waveform
-signal = np.round(np.random.normal(avg_snr_db, std_dev, size=len(time)))
-print("noise : " , signal)
+# GENERATING WAVEFORMS
+# time is an Array of timestamps
+time = np.linspace(0.0,time_period, num=(sampling_freq * time_period), endpoint=False) # endpoint = False prevents spectral leakage when FFT is applied
+numOfSamples = len(time)
+
+# True Underlying waveform - Human Motion
+motion = np.sin(2 * constants.pi * human_freq * time) # simulating human motion at 2 Hz
+
+# Add Noise and disturbances due to environmental conditions and electrical hum
+electrical_buzz = 0.6 * np.sin(2 * constants.pi * elec_freq * time) # the wave of the electrical power in the wires
+thermal_noise = np.random.normal(loc=0.0, scale=noise_std, size=numOfSamples) # account for the gausian electrical noise caused by the jiggling of heated conductors
+
+waveform = motion + electrical_buzz + thermal_noise + static_clutter
+
+print("noise : " , waveform)
 
 print("time :", time)
 
-# Filters for the Digital Signals 
-# Trailing Window size = 9
+# FILTERS FOR THE DIGITAL SIGBAL 
 # Hampel Filter
-filtered = np.zeros(len(time))
+def hampel_filter(data):
+    filtered_data = np.zeros(numOfSamples)
+    k = 1.4826 
 
-for i in range(len(time)):
-    window = signal[max(i-w_size, 0): i + 1] # 
-    med_value = np.median(window)
-    mad = abs(signal[i] - med_value)
-    z_outlier = 1.4826 * std_dev
+    for i in range(numOfSamples):
+        # create the sliding window
+        left = max(i - win_size, 0)
+        right = i + 1 
+        window = data[left : right]
 
-    #if the value is an outlier
-    if (mad > z_outlier):
-        sensor_data = np.median(window)
-    else:
-        sensor_data = signal[i]
+        # calculate the median value and the Median Absolute Deviation (MAD)
+        med_value = np.median(window)
+        abs_deviation = np.abs(window - med_value) 
+        m_a_d = np.median(abs_deviation)
+        single_dev = np.abs(data[i] - med_value)
+        sigma = k * m_a_d
 
-    filtered[i] = sensor_data
+        # compare data points to the outlier limit and if it is past it, replace the outlier
+        if (single_dev > sigma):
+            value = med_value
+        else:
+            value = data[i]
 
-# Moving Median Filter
-median_filter = np.zeros(len(time))
-for i in range(len(time)):
-    window = signal[max(i-w_size, 0): i + 1] # Trailing window size is 9 
-    med_value = np.median(window)
-    median_filter[i] = med_value
+        filtered_data[i] = value
+    return filtered_data
+    
 
-# Visualize signals as plots
-plt.plot(time, signal, color='black')
-plt.plot(time, filtered, color='blue') # the hampel filter only removes outliers
-plt.plot(time, median_filter, color='red') # the median is less sensitive
+# ButterWorth Bandpass filter
+"""
+butter(N, Wn, btype='low', analog=False, output='ba' or 'zpk' or 'sos', fs=None)
+N is the order of the filter (aim for 3),
+Wn is the critical frequency
+btype is hte type of filter: low, high or bandpass or bandstop (default is lowpass)
+returns b, a (two arrays) or two arrays and a float (z,p,k) or one array (sos)
+fs is the sampling rate
+"""
+def butter_filter (data, Wn, btype, analog, output, fs, N=4):
+    sos = butter(N=N, Wn=Wn, btype='bandpass', analog=analog, output='sos', fs=fs)
+
+    b_filtered = sosfiltfilt(sos, data)
+    return b_filtered
+
+
+# first remove outliers with the Hampel filter
+hampel_filtered = hampel_filter(waveform)
+
+# pass the filtered data through butterWorth filter
+output_wave = butter_filter(hampel_filtered, [low_cutoff, high_cutoff], btype='bandpass', analog=False, output='sos', fs=sampling_freq)
+
+
+# Visualize waveforms as plots
+plt.figure(figsize=(10, 5))
+plt.plot(time, waveform, color='black', alpha=0.5, label='Raw Noisy Signal (+30 DC offset + 60Hz Hum + Randomm fluctuations)')
+plt.plot(time, hampel_filtered, color='red', alpha=0.8, label='1. After Hampel Filter (Spikes Removed)')
+plt.plot(time, motion, color='blue', linewidth=2, label='Human Motion (2 Hz)')
+plt.plot(time, output_wave, color='green', linewidth=2, linestyle='--', label='2. After Butterworth Bandpass (Recovered)')
+
+plt.grid(True)
+plt.xlabel('Time (seconds)')
+plt.ylabel('Amplitude')
+plt.title('Synthetic Wi-Fi CSI Time-Series Filtering Pipeline')
+plt.legend(loc='center')
+
+plt.tight_layout()
 plt.show()
-

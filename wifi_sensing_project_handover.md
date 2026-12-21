@@ -73,3 +73,39 @@
   * Verified manual RSSI readout on macOS via `wdutil`.
 * **Next Planned Action (Next Coding Block):**
   * Implement a live Python RSSI/SNR polling loop on macOS using `CoreWLAN` and visualize real-time fluctuations caused by movement/multipath interference.
+
+
+
+## The Physics Formula for Synthetic CSI
+
+For every packet at time t and each subcarrier \(k \in [-26, 26]\), generate a complex number H(t, k) by adding two wave paths together and multiplying by hardware errors:
+\(H(t,k)=\Big(\underbrace{A_{\text{static}}e^{-j2\pi f_{k}\tau _{0}}}_{\text{Walls\ (0\ Hz\ DC)}}+\underbrace{A_{\text{human}}e^{-j2\pi f_{k}\tau _{\text{human}}(t)}}_{\text{Moving\ Hand\ ( 2 Hz)}}\Big)\cdot \underbrace{e^{-j(2\pi \Delta f_{k}\epsilon _{t}+\beta _{t})}}_{\text{ESP32\ Clock\ Error}}+\underbrace{\text{Noise}}_{\text{Gaussian}}\)
+Here is how each piece translates into simple math you can write from scratch:
+
+1. The Grid Setup
+
+• Time (t): Create a time vector from 0 to 10 seconds at 100 Hz (1,000 packets). (Bonus: add tiny random jitter to t to test your Stage 3 resampling!)
+• Subcarriers (k): Create an array of 52 subcarrier indices (-26 to +26, skipping 0). Each subcarrier has a slightly different radio frequency: \(f_k = 2.412\text{ GHz} + (k \times 312.5\text{ kHz})\).
+
+2. Static Clutter + Moving Body (Multipath)
+
+Radio waves arrive at the receiver via multiple paths, and each path delays the wave by \(\tau = \frac{\text{distance}}{c}\) (where c = 3 × 10⁸ m/s is the speed of light).
+• Static Path: Pick a fixed wall bounce distance, like d₀ = 4.0 meters, with a strong amplitude (\(A_{\text{static}} = 10.0\)).
+• Dynamic Path (Your Gesture): Make a reflection path distance oscillate smoothly at human speed (\(f_{\text{motion}} = 2\text{ Hz}\)), shifting by a few centimeters:
+\(d_{\text{human}}(t)=2.5+0.05\sin (2\pi \cdot 2\cdot t)\)
+Give it a much weaker amplitude (\(A_{\text{human}} = 0.8\)) so it sits realistically buried under the static wall reflection.
+• Add the two complex exponentials together. When you plot the magnitude \(\vert{}H(t, k)\vert{}\), you will already see the 2 Hz ripple riding on top of a huge 10.0 DC offset!
+
+3. Injecting Realistic Hardware & Environment Corruption
+
+To make sure your sanitization and filters actually get a workout, deliberately break your clean signal with three real-world flaws:
+• ESP32 Clock Offset (Phase Tilt): For every single packet t, pick a random timing offset \(\epsilon _{t}\) and phase offset \(\beta _{t}\), and rotate the phase linearly across the subcarriers (\(e^{-j(k\cdot \epsilon _{t}+\beta _{t})}\)). Without Stage 3 linear phase sanitization, your phase plot will look like pure static noise.
+• 60 Hz Electrical Hum & Thermal Noise: Add a weak 60 Hz sine wave plus random Gaussian complex noise (randn + 1j*randn) to every cell.
+• Random Packet Spikes: Randomly multiply 2 or 3 packets by 5.0 to test your outlier/Hampel filter.
+
+How to Validate Your Pipeline
+
+Run your synthetic matrix through your stages and check these three visual milestones:
+1. After Phase Sanitization: Plotting the phase of subcarrier k=10 over time should magically snap from random vertical stripes into a clean 2 Hz sine wave.
+2. After Bandpass Filtering (0.3–10 Hz): The 10.0 DC baseline and the 60 Hz electrical buzz disappear, leaving a clean wave centered strictly around 0.
+3. After FFT / STFT: Your spectrogram should show a bright, unmistakable horizontal hotspot right at 2 Hz (and zero energy at 0 Hz or 60 Hz).
