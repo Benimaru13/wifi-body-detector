@@ -54,10 +54,10 @@ def hampel_filter(data):
         abs_deviation = np.abs(window - med_value) 
         m_a_d = np.median(abs_deviation)
         single_dev = np.abs(data[i] - med_value)
-        sigma = k * m_a_d
+        sigma = k * m_a_d 
 
         # compare data points to the outlier limit and if it is past it, replace the outlier
-        if (single_dev > sigma):
+        if (single_dev > (hampel_threshold * sigma)):
             value = med_value
         else:
             value = data[i]
@@ -81,20 +81,43 @@ def butter_filter (data, Wn, btype, analog, output, fs, N=4):
     b_filtered = sosfiltfilt(sos, data)
     return b_filtered
 
+"""
+fft.rfft (a, n=None, axis=-1, norm=None, out-None) 
+
+Compute the one-dimensional discrete Fourier Transform for real input. 
+This function computes the one-dimensional n-point discrete Fourier Transform (DFT) of a real-valued array by means of an 
+efficient algorithm called the Fast Fourier Transform (FFT). 
+
+Parameters: a : array_like Input array 
+n : int, optional Number of points along transformation axis in the input to use. 
+If n is smaller than the length of the input, the input is cropped. 
+If it is larger, the input is padded with zeros. 
+If n is not given, the length of the input along the axis specified by axis is used. 
+axis : int, optional Axis over which to compute the FFT. If not given, the last axis is used. 
+norm : {"backward", "ortho", "forward"}, optional Normalization mode (see numpy. fft ). Default is "backward". 
+Indicates which direction of the forward/backward pair of transforms is scaled and with what normalization factor.
+out : complex ndarray, optional If provided, the result will be placed in this array. It should be of the appropriate shape and dtype.
+"""
+def fourier_analysis(data):
+    ff_transform = np.fft.rfft(a=data, n=numOfSamples, axis=1, norm=None, out=None)
+    return ff_transform 
 
 # first remove outliers with the Hampel filter
 hampel_filtered = hampel_filter(waveform)
 
 # pass the filtered data through butterWorth filter
-output_wave = butter_filter(hampel_filtered, [low_cutoff, high_cutoff], btype='bandpass', analog=False, output='sos', fs=sampling_freq)
+butter_wave = butter_filter(hampel_filtered, [low_cutoff, high_cutoff], btype='bandpass', analog=False, output='sos', fs=sampling_freq)
 
+# then apply the discrete fast fourier transform on the signal
+fft_wave = fourier_analysis(output_wave)
 
 # Visualize waveforms as plots
 plt.figure(figsize=(10, 5))
 plt.plot(time, waveform, color='black', alpha=0.5, label='Raw Noisy Signal (+30 DC offset + 60Hz Hum + Randomm fluctuations)')
 plt.plot(time, hampel_filtered, color='red', alpha=0.8, label='1. After Hampel Filter (Spikes Removed)')
 plt.plot(time, motion, color='blue', linewidth=2, label='Human Motion (2 Hz)')
-plt.plot(time, output_wave, color='green', linewidth=2, linestyle='--', label='2. After Butterworth Bandpass (Recovered)')
+plt.plot(time, butter_wave, color='green', linewidth=2, linestyle='--', label='2. After Butterworth Bandpass (Recovered)')
+plt.plot(time, fft_wave, color='purple', linewidth=2, linestyle='--', label='2. After Butterworth Bandpass (Recovered)')
 
 plt.grid(True)
 plt.xlabel('Time (seconds)')
