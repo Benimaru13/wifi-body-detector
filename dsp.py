@@ -33,9 +33,9 @@ thermal_noise = np.random.normal(loc=0.0, scale=noise_std, size=numOfSamples) # 
 
 waveform = motion + electrical_buzz + thermal_noise + static_clutter
 
-print("noise : " , waveform)
+#print("noise : " , waveform)
 
-print("time :", time)
+#print("time :", time)
 
 # FILTERS FOR THE DIGITAL SIGBAL 
 # Hampel Filter
@@ -98,8 +98,8 @@ norm : {"backward", "ortho", "forward"}, optional Normalization mode (see numpy.
 Indicates which direction of the forward/backward pair of transforms is scaled and with what normalization factor.
 out : complex ndarray, optional If provided, the result will be placed in this array. It should be of the appropriate shape and dtype.
 """
-def fourier_analysis(data):
-    ff_transform = np.fft.rfft(a=data, n=numOfSamples, axis=1, norm=None, out=None)
+def fourier_transform(data):
+    ff_transform = np.fft.rfft(a=data, n=numOfSamples, axis=-1, norm=None, out=None)
     return ff_transform 
 
 # first remove outliers with the Hampel filter
@@ -107,23 +107,36 @@ hampel_filtered = hampel_filter(waveform)
 
 # pass the filtered data through butterWorth filter
 butter_wave = butter_filter(hampel_filtered, [low_cutoff, high_cutoff], btype='bandpass', analog=False, output='sos', fs=sampling_freq)
-
+print(butter_wave.shape)
 # then apply the discrete fast fourier transform on the signal
-fft_wave = fourier_analysis(output_wave)
+fft_wave = fourier_transform(butter_wave)
+fft_test = fourier_transform(motion)
+print(fft_test, fft_test.shape)
+
+# Generate frequency bins for the fourier transformed wave freqeuncy graph
+freq_bins = np.arange(len(fft_wave)) / time_period
 
 # Visualize waveforms as plots
-plt.figure(figsize=(10, 5))
+plt.figure(1, figsize=(10, 5))
 plt.plot(time, waveform, color='black', alpha=0.5, label='Raw Noisy Signal (+30 DC offset + 60Hz Hum + Randomm fluctuations)')
 plt.plot(time, hampel_filtered, color='red', alpha=0.8, label='1. After Hampel Filter (Spikes Removed)')
 plt.plot(time, motion, color='blue', linewidth=2, label='Human Motion (2 Hz)')
 plt.plot(time, butter_wave, color='green', linewidth=2, linestyle='--', label='2. After Butterworth Bandpass (Recovered)')
-plt.plot(time, fft_wave, color='purple', linewidth=2, linestyle='--', label='2. After Butterworth Bandpass (Recovered)')
-
 plt.grid(True)
 plt.xlabel('Time (seconds)')
 plt.ylabel('Amplitude')
 plt.title('Synthetic Wi-Fi CSI Time-Series Filtering Pipeline')
 plt.legend(loc='center')
+
+plt.figure(2, figsize=(10,5))
+plt.title("Fourier Transform of the Waveform")
+# plot the magnitude (absolute value of the freq wave) against the freqnuency bins to see the underlying frequencies
+plt.plot(freq_bins, abs(fft_test), color='red') 
+plt.plot(freq_bins, abs(fft_wave), color='purple', linewidth=2, linestyle='--', label='2. After Butterworth Bandpass (Recovered)')
+plt.grid(True)
+plt.xlabel('Frequency bins')
+plt.ylabel('Magnitude of the frequencies')
+# plt.xlim(0,15)
 
 plt.tight_layout()
 plt.show()
