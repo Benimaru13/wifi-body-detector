@@ -24,7 +24,6 @@ pip install -r requirements.txt
 to install the dependencies
 
 ## Architecture / Tech Stack
-Briefly list the frameworks, languages, and tools you are using. This rarely changes and requires almost no maintenance.
 I am only using Python to develop this so you only need to have python installed on your computer. 
 To be able to do this experiment yourself, you would need a way to collect Wifi CSI data, so you can use an ESP32-S3 microcontroller to do so (if you want to follow along).
 Finally. you would also need a Transmitter and Receiver of the wifi signal, so if you are at home with a router, your router can serve as a Transmitter and your laptop / computer can serve as a receiver.

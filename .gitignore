@@ -6,3 +6,7 @@
 *.csi
 .DS_Store
 firmware/rssi_methods.txt
+*.mat
+.pio/
+secrets.h
+.vscode/
