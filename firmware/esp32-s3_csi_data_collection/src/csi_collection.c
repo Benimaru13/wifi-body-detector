@@ -23,6 +23,7 @@
 #include "lwip/sockets.h"
 #include "ping/ping_sock.h"
 
+
 #include "secrets.h"
 #include "wifi_connect.h"
 
@@ -39,8 +40,6 @@ static int sock = -1;
 
 
 static void udp_init(void) {
-    char rx_buffer[128];
-    char host_ip[] = MAC_IP;
     int addr_family = 0;
     int ip_protocol = 0;
 
@@ -76,7 +75,8 @@ static void wifi_csi_rx_cb(void *ctx, wifi_csi_info_t *info)
         return;
     }
 
-    const wifi_pkt_rx_ctrl_t *rx_ctrl = &info->rx_ctrl;
+    const wifi_pkt_rx_ctrl_t *rx_ctrl = &info->rx_ctrl; // pointer pointing to the reference of wifi_csi_info_t, which is a structure 
+                                                        // containing info about the csi data
     static int s_count = 0;
     float compensate_gain = 1.0f;
     
@@ -85,22 +85,24 @@ static void wifi_csi_rx_cb(void *ctx, wifi_csi_info_t *info)
 
     if (!s_count) {
         ESP_LOGI(TAG, "================ CSI RECV ================");
-        offset += snprintf((packet_buf + offset), sizeof(packet_buf) - offset, "type,id,mac,rssi,rate,sig_mode,mcs,bandwidth,smoothing,not_sounding,aggregation,stbc,fec_coding,sgi,noise_floor,ampdu_cnt,channel,secondary_channel,local_timestamp,ant,sig_len,rx_format,len,first_word,data\n");
+        offset += snprintf(packet_buf + offset, sizeof(packet_buf) - offset, "local_timestamp, num of csi values, size of Packets, first_word_invalid, data \n");
     }
-    offset += snprintf(packet_buf + offset, sizeof(packet_buf) - offset, "CSI_DATA,%d," MACSTR ",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d",
-               s_count, MAC2STR(info->mac), rx_ctrl->rssi, rx_ctrl->rate, rx_ctrl->sig_mode,
-               rx_ctrl->mcs, rx_ctrl->cwb, rx_ctrl->smoothing, rx_ctrl->not_sounding,
-               rx_ctrl->aggregation, rx_ctrl->stbc, rx_ctrl->fec_coding, rx_ctrl->sgi,
-               rx_ctrl->noise_floor, rx_ctrl->ampdu_cnt, rx_ctrl->channel, rx_ctrl->secondary_channel,
-               rx_ctrl->timestamp, rx_ctrl->ant, rx_ctrl->sig_len, rx_ctrl->sig_mode);
+    offset += snprintf(packet_buf + offset, sizeof(packet_buf) - offset, "%.6lf %d %d %d [", 
+                                                                            (double)(rx_ctrl->timestamp ) / 1e6 , info->len, rx_ctrl->sig_len, info->first_word_invalid);
+    
+    int first_idx = !(info->first_word_invalid) ? 1 : 4;   
 
-    offset += snprintf(packet_buf + offset, sizeof(packet_buf) - offset, ",%d,%d,\"[%d", info->len, info->first_word_invalid, (int16_t)(compensate_gain * info->buf[0]));
-    for (int i = 1; i < info->len; i++) {
-        offset += snprintf(packet_buf + offset, sizeof(packet_buf) - offset, ",%d", (int16_t)(compensate_gain * info->buf[i]));
+    if (!(info->first_word_invalid)) // add the buffer data to the array: 
+        offset += snprintf(packet_buf + offset, sizeof(packet_buf) - offset, "%d", (int16_t)(compensate_gain * info->buf[0]));  
+    
+    for (int i = first_idx; i < info->len; i++) { // add the csi data to the array
+        offset += snprintf(packet_buf + offset, sizeof(packet_buf) - offset, ",%d", (int16_t)(compensate_gain * info->buf[i]));        
     }
-
-    offset += snprintf(packet_buf + offset, sizeof(packet_buf) - offset, "]\"\n");
+        
+    offset += snprintf(packet_buf + offset, sizeof(packet_buf) - offset, "]\n");             
+    
     s_count++;
+
     if (sock >= 0)
         sendto(sock, packet_buf, offset, 0, (struct sockaddr *)&dest_addr, sizeof(dest_addr));
 }
