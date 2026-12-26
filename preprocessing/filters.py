@@ -1,4 +1,4 @@
-from scipy import butter, sosfiltfilt
+from scipy.signal import butter, sosfiltfilt
 import numpy as np
 
 # Filter hyperparameters
@@ -9,11 +9,11 @@ high_cutoff = 10.0     # Low-pass cutoff (Hz): blocks 60 Hz electrical hum & fas
 
 # FILTERS FOR THE DIGITAL SIGBAL 
 # Hampel Filter
-def hampel_filter(data, numOfSamples):
-    filtered_data = np.zeros(numOfSamples)
+def hampel_filter(data):
+    filtered_data = np.zeros(len(data))
     k = 1.4826 
 
-    for i in range(numOfSamples):
+    for i in range(len(data)):
         # create the sliding window
         left = max(i - win_size, 0)
         right = i + 1 
@@ -48,5 +48,5 @@ fs is the sampling rate
 def butter_filter (data, Wn, btype, analog, output, fs, N=4):
     sos = butter(N=N, Wn=Wn, btype='bandpass', analog=analog, output='sos', fs=fs)
 
-    b_filtered = sosfiltfilt(sos, data)
+    b_filtered = sosfiltfilt(sos, data, axis=1)
     return b_filtered
