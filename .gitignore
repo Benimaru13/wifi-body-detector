@@ -10,3 +10,4 @@ firmware/rssi_methods.txt
 .pio/
 secrets.h
 .vscode/
+practice_filters.py
