@@ -92,22 +92,6 @@ t_aligned = t
 t_aligned2 = t2 
 
 # CHARTS AND VISUALIZATIONS
-# Heat map of the CSI waves magnitude with time
-fig1, (ax3, ax4) = plt.subplots(1, 2, num=6, figsize=(10,5))
-ax3.pcolormesh(t_aligned, freq, np.mean(np.abs(phase_Z), axis=0), shading='auto') 
-ax4.pcolormesh(t_aligned2, freq2, np.mean(np.abs(amp_Z), axis=0), shading='auto') 
-ax3.set_title("STFT of the wifi signal phase")
-ax4.set_title("STFT of the wifi signal amplitude")
-
-# ax3.set_xlim(5,16)
-# ax4.set_xlim(5,16)
-ax3.set_ylim(0,15)
-ax4.set_ylim(0,15)
-ax3.set_xlabel("Time in seconds")
-ax3.set_ylabel("Frequencies of wave (Hz)")
-ax4.set_xlabel("Time in seconds")
-ax4.set_ylabel("Frequencies of wave (Hz)")
-
 # Color map of the CSI amplitudes across Subcarriers
 plt.figure(1, figsize=(8,4))
 mesh = plt.pcolormesh(time, subcarrier_idx, b_filter, cmap='viridis', shading='auto')
@@ -159,6 +143,22 @@ plt.colorbar(cmesh, label='Intensity')
 plt.ylabel("Subcarrier idx")
 plt.xlabel("time")
 plt.title("Graph of the Phase offset intensity across subcarriers with respect to time")
+
+# Heat map of the CSI waves magnitude with time
+fig1, (ax3, ax4) = plt.subplots(1, 2, num=6, figsize=(10,7))
+ax3.pcolormesh(t_aligned, freq, np.mean(np.abs(phase_Z), axis=0), shading='auto') 
+ax4.pcolormesh(t_aligned2, freq2, np.mean(np.abs(amp_Z), axis=0), shading='auto') 
+ax3.set_title("STFT of the wifi signal phase")
+ax4.set_title("STFT of the wifi signal amplitude")
+
+# ax3.set_xlim(5,16)
+# ax4.set_xlim(5,16)
+ax3.set_ylim(0,15)
+ax4.set_ylim(0,15)
+ax3.set_xlabel("Time in seconds")
+ax3.set_ylabel("Frequencies of wave (Hz)")
+ax4.set_xlabel("Time in seconds")
+ax4.set_ylabel("Frequencies of wave (Hz)")
 
 plt.show()
         

@@ -12,8 +12,14 @@ from pathlib import Path
 # Chibueze Benneth 
 
 
-# THE COLLECTING POSES FROM THE CAMERA FEED
-model_path = "models/pose_landmarker_lite.task"
+# Path to CSI data .csv and pose session .npz
+project_root = Path(__file__).resolve().parent.parent
+csi_file_path = (
+    project_root
+    / "data"
+    / "csi_data.csv"
+)
+model_path = project_root / "models" / "pose_landmarker_lite.task"
 image_height = 600
 image_width = 800
 
@@ -22,13 +28,6 @@ latest_result = None
 pose_frames = []
 pose_timestamps = []
 
-# Path to CSI data .csv and pose session .npz
-project_root = Path(__file__).resolve().parent.parent
-csi_file_path = (
-    project_root
-    / "data"
-    / "csi_data.csv"
-)
 
 pose_session_path = project_root / "data" / "pose_session.npz"
 
@@ -37,7 +36,7 @@ is_recording = True
 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 sock.bind(("0.0.0.0", 5005))
 
-def csi_listener():
+def csi_listener(recording_start_time):
     with open(csi_file_path, mode="w", encoding="utf-8") as file:
         while is_recording:
             try:
@@ -46,11 +45,12 @@ def csi_listener():
                 sock.settimeout(0.5)
             decoded_data = data.decode('utf-8')
             mac_time_ms = int(time.monotonic_ns() // 1000000)
+            elasped_time = mac_time_ms - recording_start_time
 
             print(f"This data packet was sent by {addr}")
-            print(f"{mac_time_ms} {decoded_data}")
+            print(f"{elasped_time}")
 
-            file.write(f"{mac_time_ms} {decoded_data}")
+            file.write(f"{elasped_time} {decoded_data}")
 
 
 def save_result(result: vision.PoseLandmarkerResult, output_image: mp.Image, timestamp_ms: int):
@@ -84,7 +84,7 @@ def draw_landmarks_on_image(rgb_image, detection_result):
   return annotated_image
 
 # STEP 1: Create a PoseLandmarker object configured for LIVE_STREAM
-base_options = python.BaseOptions(model_asset_path=model_path)
+base_options = python.BaseOptions(model_asset_path=str(model_path))
 options = vision.PoseLandmarkerOptions(
     base_options=base_options,
     running_mode=vision.RunningMode.LIVE_STREAM,
@@ -92,12 +92,13 @@ options = vision.PoseLandmarkerOptions(
     output_segmentation_masks=False,  # Faster for live video
 )
 
-# STEP 2: Open your webcam and run detection frame by frame
+# STEP 2: Open your webcam and run detection frame by frame as well as udp live feed
 cap = cv2.VideoCapture(0)
 try: 
     with vision.PoseLandmarker.create_from_options(options) as detector:
         # start synchronous UDP feed
-        threading.Thread(target=csi_listener, daemon=True).start()
+        start_time = time.monotonic_ns() // 1000000
+        threading.Thread(target=csi_listener, args=(start_time,) , daemon=True).start()
 
         # start the camera feed
         while cap.isOpened():
@@ -122,6 +123,19 @@ try:
 
             # mirror frame to match observer's perspective
             mirrored_frame = cv2.flip(display_frame, 1)
+            elapsed_seconds = float( timestamp_ms - start_time) / 1000
+
+            # Overlay elasped time on video feed
+            cv2.putText(
+                mirrored_frame,
+                f"Time: {elapsed_seconds:.2f} s",
+                (30, 50),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                2.5,
+                (255, 255, 255),
+                2,
+                cv2.LINE_AA,
+            )
             cv2.imshow("Pose Landmarker", mirrored_frame)
 
             # Press 'q' to quit
