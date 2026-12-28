@@ -11,3 +11,5 @@ firmware/rssi_methods.txt
 secrets.h
 .vscode/
 practice_filters.py
+*.npz
+.data/

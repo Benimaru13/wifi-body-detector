@@ -8,8 +8,8 @@ This project is an interface that allows users to see through walls and read bod
 ## Current Features
 * [x] Basic Filtering pipeline (Hampel Filter and Butterworth filter to remove outliers and isolate for only the relevant frequency bands)
 * [x] Fast Fourier Transform pipeline (To convert the time domain of the waveform into a frequency domain and seperate the distinct frequencies that compose the waveform)
-* [ ] Implement, process, and sanitize CSI information *(In Progress)*
-* [ ] Implement a barebones Pytorch Pose Regressor to be trained on the wifi pipeline and to output keypoints overlaid on the camera feed.  *(Planned)*
+* [x] Implement, process, and sanitize CSI information
+* [ ] Implement a barebones Pytorch Pose Regressor to be trained on the wifi pipeline and to output keypoints overlaid on the camera feed.  *In Progress*
 * [ ] Synchronized recording *(Planned)*
 
 ## Getting Started (Current Build)

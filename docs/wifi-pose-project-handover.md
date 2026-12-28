@@ -99,10 +99,9 @@
   * Verified manual RSSI readout on macOS via `wdutil`.
   * Implemented 1D synthetic noisy waveform generator (human motion frequency + 60 Hz electrical hum + static wall clutter + thermal noise + outlier spikes).
   * Implemented Hampel outlier filter from scratch and Butterworth bandpass filter (`scipy.signal`).
-* **In Progress (Immediate Next Step):**
+
   * Completing the 1D Fourier Transform (`numpy.fft.rfft`) frequency-domain analysis plot on the filtered signal.
-* **Next Planned Action (Vertical Pivot):**
-  * Immediately after plotting the 1D FFT peak, transition to **Vertical Slice 1B**: generating a 2D multi-subcarrier CSI matrix $H(t, k)$ coupled to a simple moving 2D keypoint trajectory.
+  * Immediately after plotting the 1D FFT peak, transitioned to **Vertical Slice 1B**: generating a 2D multi-subcarrier CSI matrix $H(t, k)$ coupled to a simple moving 2D keypoint trajectory.
 
 ---
 

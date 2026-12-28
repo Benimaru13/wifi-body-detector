@@ -85,7 +85,7 @@ static void wifi_csi_rx_cb(void *ctx, wifi_csi_info_t *info)
 
     if (!s_count) {
         ESP_LOGI(TAG, "================ CSI RECV ================");
-        offset += snprintf(packet_buf + offset, sizeof(packet_buf) - offset, "local_timestamp, num of csi values, size of Packets, first_word_invalid, data \n");
+        offset += snprintf(packet_buf + offset, sizeof(packet_buf) - offset, "mac_time, local_timestamp, num of csi values (2 * num of Subcarriers), size of Packets, first_word_invalid, data \n");
     }
     offset += snprintf(packet_buf + offset, sizeof(packet_buf) - offset, "%.6lf %d %d %d [", 
                                                                             (double)(rx_ctrl->timestamp ) / 1e6 , info->len, rx_ctrl->sig_len, info->first_word_invalid);

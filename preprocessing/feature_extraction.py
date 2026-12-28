@@ -13,8 +13,7 @@ from pathlib import Path
 project_root = Path(__file__).resolve().parent.parent
 csi_file_path = (
     project_root
-    / "firmware"
-    / "esp32-s3_csi_data_collection"
+    / "data"
     / "csi_data.csv"
 )
 
@@ -35,9 +34,8 @@ with open(csi_file_path, mode='r', encoding='utf-8') as file:
        
         row = line.strip().split(" ")
 
-        time.append(float(row[0]))
-        num_subcarriers = int(row[1])
-        data_text = row[4][1:-1]
+        time.append(float(row[1]))
+        data_text = row[5][1:-1]
         data = [int(n) for n in data_text.split(",")]
 
         imag = data[0::2]
@@ -58,7 +56,6 @@ sampling_freq = 1.0 / np.mean(np.diff(time))
 # Extract magnitude and phase shift of the complex waveform.
 amplitudes = abs(waveform)  
 phase_shift = np.angle(waveform)
-
 unwrapped_phase = np.unwrap(phase_shift, axis=0) #remove the jumps that happen when the angles grow above +pi
                                                  # axis=0 so it unwraps for the same packet each time across subcarriers
 
@@ -69,9 +66,8 @@ slopes = detrend_parameters[0]
 intercepts = detrend_parameters[1]
 
 fitted_line = slopes[np.newaxis, :] * subcarrier_idx[:, np.newaxis] + intercepts[np.newaxis, :] # broadcast (1, 1375) and (52, 1) to give you (52, 1375)
-print("fitted_line shape: ", fitted_line.shape)
 sanitized_phase = unwrapped_phase - fitted_line
-print("sanitized phase shape: ", sanitized_phase.shape)
+
 
 # apply filters to the sanitized phase to remove outliers and isolate for the phase changes caused by human freq
 h_phase = np.array([hampel_filter(row) for row in sanitized_phase])
@@ -92,8 +88,8 @@ freq_bins = np.fft.rfftfreq(n=numSamples, d=1/sampling_freq) # n is the number o
 numperseg = 64
 freq, t, phase_Z = signal.stft(b_phase, sampling_freq, nperseg=numperseg, noverlap = int(numperseg * 0.85), axis=1)
 freq2, t2, amp_Z = signal.stft(b_filter, sampling_freq, nperseg=numperseg, noverlap = int(numperseg * 0.85), axis=1)
-t_aligned = t + t
-t_aligned2 = t2 + time[0]
+t_aligned = t 
+t_aligned2 = t2 
 
 # CHARTS AND VISUALIZATIONS
 # Heat map of the CSI waves magnitude with time
@@ -103,11 +99,10 @@ ax4.pcolormesh(t_aligned2, freq2, np.mean(np.abs(amp_Z), axis=0), shading='auto'
 ax3.set_title("STFT of the wifi signal phase")
 ax4.set_title("STFT of the wifi signal amplitude")
 
-ax3.set_xlim(5,16)
-ax4.set_xlim(5,16)
+# ax3.set_xlim(5,16)
+# ax4.set_xlim(5,16)
 ax3.set_ylim(0,15)
 ax4.set_ylim(0,15)
-
 ax3.set_xlabel("Time in seconds")
 ax3.set_ylabel("Frequencies of wave (Hz)")
 ax4.set_xlabel("Time in seconds")
@@ -117,7 +112,7 @@ ax4.set_ylabel("Frequencies of wave (Hz)")
 plt.figure(1, figsize=(8,4))
 mesh = plt.pcolormesh(time, subcarrier_idx, b_filter, cmap='viridis', shading='auto')
 plt.colorbar(mesh, label='Intensity')
-plt.xlim(5,10)
+# plt.xlim(5,10)
 plt.xlabel("Time in Seconds")
 plt.title("Heat map of CSI Amplitudes across SubCarriers")
 
@@ -125,7 +120,7 @@ plt.title("Heat map of CSI Amplitudes across SubCarriers")
 plt.figure(2, figsize=(8,4))
 plt.plot(time, amplitudes[0], color="red", label="amplitude waveform")
 plt.plot(time, b_filter[0], color="blue", label="butter_filtered waveform")
-plt.xlim(5,10)
+# plt.xlim(5,10)
 plt.xlabel("Time elasped in Seconds")
 plt.ylabel("Amplitude of the wave")
 plt.title("Line graph of the Magnitude of the CSI waveform.")
@@ -146,7 +141,7 @@ plt.xlim(0,5) # focus on frequencies between 0 and 15Hz
 fig, (ax1, ax2) = plt.subplots(1,2, num=4, figsize=(10,5))
 for i in range(10):
     ax1.plot(unwrapped_phase[:, i*15], subcarrier_idx, label=f"packet {i*15}", ls=":" )
-    ax2.plot(sanitized_phase[:, i*15], subcarrier_idx, ls="-" )
+    ax2.plot(sanitized_phase[:, i*15], subcarrier_idx, label=f"packet {i*15}", ls="-" )
 
 plt.ylabel("Subcarrier idx")
 plt.xlabel("Phase shifts in radians")
@@ -159,7 +154,7 @@ ax2.legend(loc="lower right")
 plt.figure(5)
 cmesh = plt.pcolormesh(time, subcarrier_idx, b_phase, cmap='RdBu_r', vmin=-0.5, vmax=+0.5, shading='auto')
 plt.colorbar(cmesh, label='Intensity')
-plt.xlim(5,10)
+# plt.xlim(5,10)
 
 plt.ylabel("Subcarrier idx")
 plt.xlabel("time")

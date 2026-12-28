@@ -20,9 +20,9 @@ with open(csi_file_path, mode="w", encoding="utf-8") as file:
     while True:
         data, addr = sock.recvfrom(1024)
         decoded_data = data.decode('utf-8')
-        rec_time = time.time_ns()
+        mac_time = time.monotonic_ns()
 
         print(f"This data packet was sent by {addr}")
-        print(f"data: {decoded_data}")
+        print(f"{mac_time} {decoded_data}")
 
-        file.write(decoded_data)
+        file.write(f"{mac_time} {decoded_data}")
