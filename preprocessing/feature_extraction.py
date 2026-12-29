@@ -29,6 +29,7 @@ wifi_rows = []
 with open(csi_file_path, mode='r', encoding='utf-8') as file:
     # skip the header row
     header = file.readline()
+    faulty_line = file.readline # skip an extra line just for safe measure
     i = 0
     for line in file:
        
@@ -161,5 +162,7 @@ ax4.set_xlabel("Time in seconds")
 ax4.set_ylabel("Frequencies of wave (Hz)")
 
 plt.show()
-        
+
+
+    
         
