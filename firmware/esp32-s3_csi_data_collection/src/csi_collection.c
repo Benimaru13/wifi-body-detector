@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <stdbool.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/event_groups.h"
@@ -27,6 +28,9 @@
 #include "secrets.h"
 #include "wifi_connect.h"
 
+#include "esp_csi_gain_ctrl.h"
+
+#define CSI_GAIN_BASELINE_PACKETS 100
 #define CONFIG_SEND_FREQUENCY 100
 
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0)
@@ -78,7 +82,63 @@ static void wifi_csi_rx_cb(void *ctx, wifi_csi_info_t *info)
     const wifi_pkt_rx_ctrl_t *rx_ctrl = &info->rx_ctrl; // pointer pointing to the reference of wifi_csi_info_t, which is a structure 
                                                         // containing info about the csi data
     static int s_count = 0;
+    static unsigned gain_baseline_packets = 0;
+    static bool gain_locked = false;
     float compensate_gain = 1.0f;
+
+    uint8_t agc_gain;
+    int8_t fft_gain;
+    esp_csi_gain_ctrl_get_rx_gain(rx_ctrl, &agc_gain, &fft_gain);
+
+    if (!gain_locked) {
+        // Collect the baseline before movement so the forced gain is stable.
+        if (gain_baseline_packets < CSI_GAIN_BASELINE_PACKETS) {
+            esp_err_t err =
+                esp_csi_gain_ctrl_record_rx_gain(agc_gain, fft_gain);
+            if (err == ESP_OK) {
+                gain_baseline_packets++;
+            } else {
+                ESP_LOGE(TAG, "Failed to record RX gain: %s",
+                         esp_err_to_name(err));
+            }
+        }
+
+        if (gain_baseline_packets == CSI_GAIN_BASELINE_PACKETS) {
+            uint8_t base_agc;
+            int8_t base_fft;
+            esp_err_t err = esp_csi_gain_ctrl_get_rx_gain_baseline(
+                &base_agc, &base_fft);
+
+            if (err != ESP_OK) {
+                ESP_LOGE(TAG, "Failed to get RX gain baseline: %s",
+                         esp_err_to_name(err));
+            } else if (base_agc == 0 && base_fft == 0) {
+                ESP_LOGE(TAG, "Cannot force RX gain: (0, 0) disables force gain");
+            } else {
+                // Force gain to the base values
+                err = esp_csi_gain_ctrl_set_rx_force_gain(base_agc, base_fft);
+                if (err != ESP_OK) {
+                    ESP_LOGE(TAG, "Failed to force RX gain: %s",
+                             esp_err_to_name(err));
+                } else {
+                    gain_locked = true;
+                    ESP_LOGI(TAG, "RX gain locked: AGC=%u FFT=%d",
+                             base_agc, base_fft);
+                }
+            }
+        }
+    }
+
+    if (gain_locked) {
+        esp_err_t err = esp_csi_gain_ctrl_get_gain_compensation(
+            &compensate_gain, agc_gain, fft_gain);
+        if (err != ESP_OK) {
+            // Keep the existing CSI/UDP stream alive if compensation fails.
+            ESP_LOGE(TAG, "Failed to calculate RX gain compensation: %s",
+                     esp_err_to_name(err));
+            compensate_gain = 1.0f;
+        }
+    }
     
     char packet_buf[1024];
     int offset = 0;
