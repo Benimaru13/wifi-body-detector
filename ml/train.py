@@ -7,19 +7,24 @@ from ml.dataset import WifiDataset
 from ml.model import network
 
 
-
-#  INITIALIZE AND TRAIN THE MODEL
+# HELPER FUNCTIONS 
 def train(model, train_loader, val_loader, epochs, seed, loss_of):
     torch.manual_seed(seed)
     optimizer = torch.optim.Adam(model.parameters(), lr=0.002)
-   
+
     for epoch in range(1, epochs + 1):
+        mse_train = 0
         model.train() # switch the model to training mode
         for xb, yb in train_loader:
             optimizer.zero_grad()
             loss = loss_of(model(xb), yb)
             loss.backward()
             optimizer.step()
+            mse_train += loss.item()
+
+        print(f"Epoch {epoch}: Train RMSE = {np.sqrt(mse_train):.4f}")
+
+    return mse_train     
 
 
 def validate(model, val_loader, loss_fn):
@@ -35,16 +40,22 @@ def validate(model, val_loader, loss_fn):
 
 
 if __name__ == "__main__":
+
     # Build the Pytorch Dataset
     X, y = build_data_windows()
-    full_dataset = WifiDataset(X, y)
 
     # Define split sizes (e.g., 80% train, 20% val)
-    split_idx = int(0.8 * len(full_dataset))
+    split_idx = int(0.8 * len(X))
 
-    # Split the Dataset using a Generator for reproducibility
-    train_dataset = full_dataset[:split_idx]
-    val_dataset = full_dataset[split_idx:]
+    # split the data into training and validation splits
+    x_train = X[:split_idx]
+    y_train = y[:split_idx]
+    x_val = X[split_idx:]
+    y_val = y[split_idx:]
+
+    # Create tensor datasets (WifiDataset) from the two arrays
+    train_dataset = WifiDataset(x_train, y_train)
+    val_dataset = WifiDataset(x_val, y_val)
 
     # Wrap each split in its own DataLoader
     train_loader = DataLoader(train_dataset, batch_size=32, shuffle=True)
@@ -59,8 +70,10 @@ if __name__ == "__main__":
     # train and validate the model
     loss_fn = nn.MSELoss() # To see how far off the predicted coordinates are from the actual coordinates
 
-    train(cnn1d_model, train_loader, val_loader, 25, seed=42, loss_of=loss_fn)
+    train_mse = train(cnn1d_model, train_loader, val_loader, 25, seed=42, loss_of=loss_fn)
     rmse_value = validate(cnn1d_model, val_loader, loss_fn)
+    
+    print(train_mse)
     print(rmse_value)
 
 
