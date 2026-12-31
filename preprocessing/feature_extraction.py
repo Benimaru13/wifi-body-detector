@@ -6,7 +6,7 @@ sanitization of the CSI data to remove hardware related discrepancies
 import numpy as np
 import matplotlib.pyplot as plt
 from scipy import constants, signal
-from filters import hampel_filter, butter_filter
+from .filters import hampel_filter, butter_filter
 from pathlib import Path
 
 
@@ -17,12 +17,13 @@ csi_file_path = (
     / "csi_data.csv"
 )
 
-sampling_freq = 100
+sampling_freq = 100 # This is the transmit freq. the real received sampling freq is dynamic and averages to about 33.5hz
 low_cutoff = 0.5       # High-pass cutoff (Hz): blocks 0 Hz static wall reflections
-high_cutoff = 10.0     # Low-pass cutoff (Hz): blocks 60 Hz electrical hum & fast noise
+high_cutoff = 15    # Low-pass cutoff (Hz): blocks 60 Hz electrical hum & fast noise. i can't make this too low otherwise i won't catch high doppler shifts caused by rapid motion
 subcarrier_idx = np.concatenate((np.arange(-26,0,1), np.arange(1,27,1))) # k: this is the subcarrier_idx
 
 time = []
+csi_timestamps = []
 wifi_rows = []
 
 # EXTRACT CSI DATA FROM CSV
@@ -34,7 +35,8 @@ with open(csi_file_path, mode='r', encoding='utf-8') as file:
     for line in file:
        
         row = line.strip().split(" ")
-
+        
+        csi_timestamps.append(float(row[0]))
         time.append(float(row[1]))
         data_text = row[5][1:-1]
         data = [int(n) for n in data_text.split(",")]
@@ -77,91 +79,92 @@ b_phase = butter_filter(h_phase, [low_cutoff, high_cutoff], btype='bandpass', an
 # Apply the hampel and butterworth filter on the magnitudes
 
 h_filter = np.array([hampel_filter(row) for row in amplitudes])
-b_filter = butter_filter(h_filter, [low_cutoff, high_cutoff], btype='bandpass', analog=False, output='sos', fs=sampling_freq)
+b_apts = butter_filter(h_filter, [low_cutoff, high_cutoff], btype='bandpass', analog=False, output='sos', fs=sampling_freq)
 
 # Fast fourier Transform of the signal
-fft_wave = np.fft.rfft(a=b_filter, n=len(time), axis=1 )
-numSamples = b_filter.shape[1]
+fft_wave = np.fft.rfft(a=b_apts, n=len(time), axis=1 )
+numSamples = b_apts.shape[1]
 fft_mag = np.abs(fft_wave) * 2 / numSamples
 freq_bins = np.fft.rfftfreq(n=numSamples, d=1/sampling_freq) # n is the number of samples and d is the time internval between samples. 
                                                              # (so with a freq of 100Hz, the time interval is 0.01 (1 / 100)
 # SHORT TIME FOURIER TRANSFORM TO VISUALIZE THE CHANGE IN FREQ OVER TIME
 numperseg = 64
 freq, t, phase_Z = signal.stft(b_phase, sampling_freq, nperseg=numperseg, noverlap = int(numperseg * 0.85), axis=1)
-freq2, t2, amp_Z = signal.stft(b_filter, sampling_freq, nperseg=numperseg, noverlap = int(numperseg * 0.85), axis=1)
+freq2, t2, amp_Z = signal.stft(b_apts, sampling_freq, nperseg=numperseg, noverlap = int(numperseg * 0.85), axis=1)
 t_aligned = t 
 t_aligned2 = t2 
 
 # CHARTS AND VISUALIZATIONS
 # Color map of the CSI amplitudes across Subcarriers
-plt.figure(1, figsize=(8,4))
-mesh = plt.pcolormesh(time, subcarrier_idx, b_filter, cmap='viridis', shading='auto')
-plt.colorbar(mesh, label='Intensity')
-# plt.xlim(5,10)
-plt.xlabel("Time in Seconds")
-plt.title("Heat map of CSI Amplitudes across SubCarriers")
+if __name__ == "__main__": # This prevents the graphs from plotting when another file tries to import feature_extraction.py
+    plt.figure(1, figsize=(8,4))
+    mesh = plt.pcolormesh(time, subcarrier_idx, b_apts, cmap='viridis', shading='auto')
+    plt.colorbar(mesh, label='Intensity')
+    # plt.xlim(5,10)
+    plt.xlabel("Time in Seconds")
+    plt.title("Heat map of CSI Amplitudes across SubCarriers")
 
-# Line Graph of the Magnitude of the CSI waveform
-plt.figure(2, figsize=(8,4))
-plt.plot(time, amplitudes[0], color="red", label="amplitude waveform")
-plt.plot(time, b_filter[0], color="blue", label="butter_filtered waveform")
-# plt.xlim(5,10)
-plt.xlabel("Time elasped in Seconds")
-plt.ylabel("Amplitude of the wave")
-plt.title("Line graph of the Magnitude of the CSI waveform.")
-plt.legend(loc = 'upper left')
+    # Line Graph of the Magnitude of the CSI waveform
+    plt.figure(2, figsize=(8,4))
+    plt.plot(time, amplitudes[0], color="red", label="amplitude waveform")
+    plt.plot(time, b_apts[0], color="blue", label="butter_filtered waveform")
+    # plt.xlim(5,10)
+    plt.xlabel("Time elasped in Seconds")
+    plt.ylabel("Amplitude of the wave")
+    plt.title("Line graph of the Magnitude of the CSI waveform.")
+    plt.legend(loc = 'upper left')
 
-# plot the magnitude (absolute value of the freq wave) against the freqnuency bins to see the underlying frequencies
-plt.figure(3, figsize=(10,5))
-fft_mesh = plt.pcolormesh(freq_bins, subcarrier_idx, fft_mag, shading='auto') 
-plt.colorbar(fft_mesh, label='Intensity')
-plt.grid(True)
-plt.xlabel('Frequency bins')
-plt.ylabel('Subcarrier indexes')
-plt.title("Heat map of Fourier Transform of the Waveform")
-plt.xlim(0,5) # focus on frequencies between 0 and 15Hz
-# plt.legend(loc = "upper right")
+    # plot the magnitude (absolute value of the freq wave) against the freqnuency bins to see the underlying frequencies
+    plt.figure(3, figsize=(10,5))
+    fft_mesh = plt.pcolormesh(freq_bins, subcarrier_idx, fft_mag, shading='auto') 
+    plt.colorbar(fft_mesh, label='Intensity')
+    plt.grid(True)
+    plt.xlabel('Frequency bins')
+    plt.ylabel('Subcarrier indexes')
+    plt.title("Heat map of Fourier Transform of the Waveform")
+    plt.xlim(0,5) # focus on frequencies between 0 and 15Hz
+    # plt.legend(loc = "upper right")
 
-# Phase Unwrapping and Linear detrending to remove packet-level clock timing offsets
-fig, (ax1, ax2) = plt.subplots(1,2, num=4, figsize=(10,5))
-for i in range(10):
-    ax1.plot(unwrapped_phase[:, i*15], subcarrier_idx, label=f"packet {i*15}", ls=":" )
-    ax2.plot(sanitized_phase[:, i*15], subcarrier_idx, label=f"packet {i*15}", ls="-" )
+    # Phase Unwrapping and Linear detrending to remove packet-level clock timing offsets
+    fig, (ax1, ax2) = plt.subplots(1,2, num=4, figsize=(10,5))
+    for i in range(10):
+        ax1.plot(unwrapped_phase[:, i*15], subcarrier_idx, label=f"packet {i*15}", ls=":" )
+        ax2.plot(sanitized_phase[:, i*15], subcarrier_idx, label=f"packet {i*15}", ls="-" )
 
-plt.ylabel("Subcarrier idx")
-plt.xlabel("Phase shifts in radians")
-ax1.set_title("Unsanitized Phase offset")
-ax2.set_title("Sanitized Phase offset")
+    plt.ylabel("Subcarrier idx")
+    plt.xlabel("Phase shifts in radians")
+    ax1.set_title("Unsanitized Phase offset")
+    ax2.set_title("Sanitized Phase offset")
 
-ax1.legend(loc="lower right")
-ax2.legend(loc="lower right")
+    ax1.legend(loc="lower right")
+    ax2.legend(loc="lower right")
 
-plt.figure(5)
-cmesh = plt.pcolormesh(time, subcarrier_idx, b_phase, cmap='RdBu_r', vmin=-0.5, vmax=+0.5, shading='auto')
-plt.colorbar(cmesh, label='Intensity')
-# plt.xlim(5,10)
+    plt.figure(5)
+    cmesh = plt.pcolormesh(time, subcarrier_idx, b_phase, cmap='RdBu_r', vmin=-0.5, vmax=+0.5, shading='auto')
+    plt.colorbar(cmesh, label='Intensity')
+    # plt.xlim(5,10)
 
-plt.ylabel("Subcarrier idx")
-plt.xlabel("time")
-plt.title("Graph of the Phase offset intensity across subcarriers with respect to time")
+    plt.ylabel("Subcarrier idx")
+    plt.xlabel("time")
+    plt.title("Graph of the Phase offset intensity across subcarriers with respect to time")
 
-# Heat map of the CSI waves magnitude with time
-fig1, (ax3, ax4) = plt.subplots(1, 2, num=6, figsize=(10,7))
-ax3.pcolormesh(t_aligned, freq, np.mean(np.abs(phase_Z), axis=0), shading='auto') 
-ax4.pcolormesh(t_aligned2, freq2, np.mean(np.abs(amp_Z), axis=0), shading='auto') 
-ax3.set_title("STFT of the wifi signal phase")
-ax4.set_title("STFT of the wifi signal amplitude")
+    # Heat map of the CSI waves magnitude with time
+    fig1, (ax3, ax4) = plt.subplots(1, 2, num=6, figsize=(10,7))
+    ax3.pcolormesh(t_aligned, freq, np.mean(np.abs(phase_Z), axis=0), shading='auto') 
+    ax4.pcolormesh(t_aligned2, freq2, np.mean(np.abs(amp_Z), axis=0), shading='auto') 
+    ax3.set_title("STFT of the wifi signal phase")
+    ax4.set_title("STFT of the wifi signal amplitude")
 
-# ax3.set_xlim(5,16)
-# ax4.set_xlim(5,16)
-ax3.set_ylim(0,15)
-ax4.set_ylim(0,15)
-ax3.set_xlabel("Time in seconds")
-ax3.set_ylabel("Frequencies of wave (Hz)")
-ax4.set_xlabel("Time in seconds")
-ax4.set_ylabel("Frequencies of wave (Hz)")
+    #ax3.set_xlim(0,1)
+    #ax4.set_xlim(5,16)
+    ax3.set_ylim(0,15)
+    ax4.set_ylim(0,15)
+    ax3.set_xlabel("Time in seconds")
+    ax3.set_ylabel("Frequencies of wave (Hz)")
+    ax4.set_xlabel("Time in seconds")
+    ax4.set_ylabel("Frequencies of wave (Hz)")
 
-plt.show()
+    plt.show()
 
 
     

@@ -4,6 +4,7 @@
 *.pyc
 *.log
 *.csi
+*.csv
 .DS_Store
 firmware/rssi_methods.txt
 *.mat
