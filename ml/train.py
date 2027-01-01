@@ -1,11 +1,15 @@
 import numpy as np
 import torch
 import torch.nn as nn
+import matplotlib.pyplot as plt
 from torch.utils.data import DataLoader, TensorDataset, random_split
 from ml.dataset import build_data_windows
 from ml.dataset import WifiDataset
 from ml.model import network
 
+train_error = []
+val_error = []
+epoch_list = []
 
 # HELPER FUNCTIONS 
 def train(model, train_loader, val_loader, epochs, seed, loss_of):
@@ -13,16 +17,24 @@ def train(model, train_loader, val_loader, epochs, seed, loss_of):
     optimizer = torch.optim.Adam(model.parameters(), lr=0.002)
 
     for epoch in range(1, epochs + 1):
-        mse_train = 0
+        mse_train = mse_validate = 0
+        count = 0
         model.train() # switch the model to training mode
         for xb, yb in train_loader:
             optimizer.zero_grad()
-            loss = loss_of(model(xb), yb)
+            loss = loss_of(model(xb), yb) 
             loss.backward()
             optimizer.step()
-            mse_train += loss.item()
+            mse_train += loss.item() * yb.numel()
+            count += yb.numel()
 
-        print(f"Epoch {epoch}: Train RMSE = {np.sqrt(mse_train):.4f}")
+        mse_train /= count
+        mse_validate = validate(model, val_loader, loss_of)
+
+        epoch_list.append(epoch)
+        train_error.append(mse_train)
+        val_error.append(mse_validate)
+        print(f"Epoch {epoch}: Train RMSE = {np.sqrt(mse_train):.4f} | Validate RMSE = {mse_validate}")
 
     return mse_train     
 
@@ -30,11 +42,13 @@ def train(model, train_loader, val_loader, epochs, seed, loss_of):
 def validate(model, val_loader, loss_fn):
     model.eval() # switch the model to evaluation mode
     total_loss = 0
+    total_count = 0
     with torch.no_grad():
         for xb, yb in val_loader:
-            total_loss += loss_fn(model(xb), yb).item() # sum the squared losses
+            total_loss += loss_fn(model(xb), yb).item() * yb.numel() # sum the squared losses
+            total_count += yb.numel()
 
-        avg_mse = total_loss / len(val_loader) # MEAN SQUARED ERROR
+        avg_mse = total_loss / total_count # MEAN SQUARED ERROR
     
     return np.sqrt(avg_mse) # ROOT MEAN SQUARED ERROR
 
@@ -69,11 +83,33 @@ if __name__ == "__main__":
 
     # train and validate the model
     loss_fn = nn.MSELoss() # To see how far off the predicted coordinates are from the actual coordinates
-
     train_mse = train(cnn1d_model, train_loader, val_loader, 25, seed=42, loss_of=loss_fn)
-    rmse_value = validate(cnn1d_model, val_loader, loss_fn)
+
+    # Compare results against the baseline
+    mean_pose = y_train.mean(axis=0)
+    t_mean = torch.tensor(mean_pose, dtype=torch.float32).unsqueeze(0)
     
-    print(train_mse)
-    print(rmse_value)
+    total_loss = 0
+    count = 0
+    with torch.no_grad():
+        for xb, yb in val_loader:
+            total_loss += loss_fn(t_mean, yb).item() * yb.numel() # sum the squared losses
+            count += yb.numel()
+
+        avg_mse = total_loss / count # MEAN SQUARED ERROR
+    
+    baseline_rmse = np.sqrt(avg_mse) # ROOT MEAN SQUARED ERROR
+
+    print(baseline_rmse)
+
+    baseline = [baseline_rmse for x in range(len(epoch_list))]
+
+    plt.plot(epoch_list, val_error, color='blue', label="validation error")
+    plt.plot(epoch_list, train_error, color='red', label='training error')
+    plt.plot(epoch_list, baseline, color = 'green' )
+    plt.legend(loc="upper right")
+
+    plt.show()
+    
 
 
