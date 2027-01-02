@@ -17,6 +17,9 @@ csi_file_path = (
     / "csi_data.csv"
 )
 
+calib_csi_path = project_root / "data" / "calibration" / "empty.csv"
+calibration_pose_path = project_root / "data" / "calibration" / "empty.npz"
+
 sampling_freq = 100 # This is the transmit freq. the real received sampling freq is dynamic and averages to about 33.5hz
 low_cutoff = 0.5       # High-pass cutoff (Hz): blocks 0 Hz static wall reflections
 high_cutoff = 15    # Low-pass cutoff (Hz): blocks 60 Hz electrical hum & fast noise. i can't make this too low otherwise i won't catch high doppler shifts caused by rapid motion

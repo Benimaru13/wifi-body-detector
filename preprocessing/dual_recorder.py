@@ -16,6 +16,8 @@ csi_file_path = (
     / "data"
     / "csi_data.csv"
 )
+calib_csi_path = project_root / "data" / "calibration" / "empty.csv"
+calib_stand_csi_path = project_root / "data" / "calibration" / "stand_still.csv"
 model_path = project_root / "models" / "pose_landmarker_lite.task"
 image_height = 600
 image_width = 800
@@ -24,6 +26,8 @@ pose_frames = []
 pose_timestamps = []
 
 pose_session_path = project_root / "data" / "pose_session.npz"
+calib_pose_path = project_root / "data" / "calibration" / "empty.npz"
+calib_stand_pose_path = project_root / "data" / "calibration" / "stand_still.npz"
 
 # Collect CSI packets on a separate thread while the camera is recording.
 # Monotonic millisecond timestamps let CSI packets and pose frames be aligned.
@@ -34,7 +38,7 @@ sock.settimeout(0.5)
 
 
 def csi_listener(recording_start_time):
-    with open(csi_file_path, mode="w", encoding="utf-8") as file:
+    with open(calib_stand_csi_path, mode="w", encoding="utf-8") as file:
         while is_recording:
             try:
                 data, addr = sock.recvfrom(4096)
@@ -112,6 +116,7 @@ try:
 
             rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
+            # timestamp = next timestamp or the current time
             timestamp_ms = max(
                 time.monotonic_ns() // 1000000,
                 previous_timestamp_ms + 1,
@@ -132,6 +137,21 @@ try:
             skeleton_rgb = draw_landmarks_on_image(rgb_frame, result)
             skeleton_bgr = cv2.cvtColor(skeleton_rgb, cv2.COLOR_RGB2BGR)
             mirrored_frame = cv2.flip(skeleton_bgr, 1) # mirror the webcam display so that it matches onlooker's view
+
+            elapsed_seconds = float( timestamp_ms - start_time) / 1000
+
+            # Overlay elasped time on video feed
+            cv2.putText(
+                mirrored_frame,
+                f"Time: {elapsed_seconds:.2f} s",
+                (30, 50),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                2.5,
+                (255, 255, 255),
+                2,
+                cv2.LINE_AA,
+            )
+
             cv2.imshow("MediaPipe Pose Skeleton Only", mirrored_frame)
 
             # Press 'q' to stop both the camera and CSI capture.
@@ -150,7 +170,7 @@ finally:
         else np.empty((0, 33, 3), dtype=np.float32)
     )
     np.savez(
-        pose_session_path,
+        calib_stand_pose_path,
         timestamps=np.asarray(pose_timestamps, dtype=np.int64),
         landmarks=np_pose_frames,
     )
