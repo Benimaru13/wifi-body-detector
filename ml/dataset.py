@@ -33,13 +33,7 @@ def build_data_windows():
 
     csi_features = np.vstack([b_apts, b_phase])
 
-    mean = np.mean(csi_features, axis=1, keepdims=True)
-    std = np.std(csi_features, axis=1, keepdims=True)
-    epsilon = 1e-6
-
-    csi_norm = (csi_features - mean) / (std + epsilon)
-
-    N_csi = csi_norm.shape[1]
+    N_csi = csi_features.shape[1]
     landmarks = []
 
     # Extract the timestamps for the pose session
@@ -51,7 +45,7 @@ def build_data_windows():
 
         # Iterate through the normalized data and build the data samples
         for end_idx in range(window_size, N_csi, 10): # the stride is 10 timestamps (~0.1 seconds)
-            window = csi_norm[:, end_idx - window_size: end_idx]
+            window = csi_features[:, end_idx - window_size: end_idx]
             
             win_time = csi_timestamps[end_idx - 1]
             if win_time > pose_timestamps[0] and win_time < pose_timestamps[-1]: # as long as the timestamp is valid

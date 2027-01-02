@@ -62,10 +62,18 @@ if __name__ == "__main__":
     split_idx = int(0.8 * len(X))
 
     # split the data into training and validation splits
-    x_train = X[:split_idx]
+    raw_x_train = X[:split_idx]
     y_train = y[:split_idx]
-    x_val = X[split_idx:]
+    raw_x_val = X[split_idx:]
     y_val = y[split_idx:]
+
+    # normalize the datasets (using the training data's statistics)
+    mean = np.mean(raw_x_train, axis= (0,2), keepdims=True)
+    std = np.std(raw_x_train, axis= (0,2), keepdims=True)
+    epsilon = 1e-6
+    
+    x_train = (raw_x_train - mean) / (std + epsilon)
+    x_val = (raw_x_val - mean) / (std + epsilon)
 
     # Create tensor datasets (WifiDataset) from the two arrays
     train_dataset = WifiDataset(x_train, y_train)
